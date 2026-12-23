@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Feather Smash 3D</title>
+<meta name="claude:search" content="A 3D badminton game played in the browser, seen from behind and above your player. Pick a low-poly athlete and an arena, point at the court with the mouse to place clears, drops, lifts and drives, and smash with the right button. Play the computer at three levels, a second person on a split screen, or a friend online with a match code. Arcade sports game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="style.css"></head><body>
+<canvas id="stage" aria-label="Badminton court"></canvas>
+
+<p id="said" class="sr" role="status"></p>
+<button id="pausebtn" data-do="pausebtn" aria-label="Pause"><i></i><i></i></button>
+<div id="banner" role="status" hidden><strong></strong><span></span></div>
+
+<div id="aim" hidden aria-hidden="true"><svg viewBox="-24 -24 48 48"><circle r="12"/><path d="M0-7V-20M0 7V20M-7 0H-20M7 0H20"/></svg><p><i class="l"></i><b id="word"></b></p><p id="smash"><i class="r"></i><b>Smash</b></p></div>
+
+<div id="touch" hidden>
+  <div id="stick"><i id="knob"></i></div>
+  <div><button data-pad="256" class="t">Soft</button><button data-pad="4" class="t">Jump</button><button data-pad="128" class="t">Dive</button><button data-pad="16" class="t">Smash</button><button data-pad="8" class="t big">Hit</button></div>
+</div>
+
+<main id="menu" hidden>
+  <section>
+    <h1>Feather <br>Smash <em>3D</em></h1>
+    <div class="row"><button data-set="mode" data-v="solo">One player</button><button data-set="mode" data-v="duo" id="duo">Split screen</button><button data-set="mode" data-v="online">Online</button></div>
+    <div class="row" id="levels"><button data-set="level" data-v="easy">Easy</button><button data-set="level" data-v="medium">Medium</button><button data-set="level" data-v="hard">Hard</button></div>
+    <div class="pick"><div><small id="l1">You</small><p><button data-cast="1" data-by="-1" aria-label="Previous player">‹</button><b id="who1"></b><button data-cast="1" data-by="1" aria-label="Next player">›</button></p></div>
+    <div id="opp"><small id="l2">Opponent</small><p><button data-cast="2" data-by="-1" aria-label="Previous opponent">‹</button><b id="who2"></b><button data-cast="2" data-by="1" aria-label="Next opponent">›</button></p></div></div>
+    <div class="split"><div class="row"><button data-set="arena" data-v="blue">Blue</button><button data-set="arena" data-v="clay">Orange</button><button data-set="arena" data-v="green">Green</button></div>
+    <div class="row"><button data-set="points" data-v="5">5 pts</button><button data-set="points" data-v="11">11</button><button data-set="points" data-v="21">21</button></div></div>
+    <div class="vols"><label>Sound effects <input type="range" id="fx1" data-vol="fx" min="0" max="100" step="1"><output></output></label><label>Crowd <input type="range" id="cr1" data-vol="crowd" min="0" max="100" step="1"><output></output></label></div>
+    <div class="go"><button class="cta" data-do="play" data-first>Play</button><button class="txt" data-do="help">How to play</button><button class="txt" data-do="mute" id="mute">Sound on</button></div>
+    <p id="keys"></p>
+  </section>
+</main>
+<div class="sheet" id="pause" hidden><h2 id="ptitle">Paused</h2><p id="pnote" hidden>The match keeps going while this is open.</p><button class="cta" data-do="resume" data-first>Resume</button><button class="txt" data-do="mute" id="mute2">Sound on</button><div class="vols"><label>Sound effects <input type="range" id="fx2" data-vol="fx" min="0" max="100" step="1"><output></output></label><label>Crowd <input type="range" id="cr2" data-vol="crowd" min="0" max="100" step="1"><output></output></label></div><button class="txt" data-do="menu" id="quit">Quit to menu</button></div>
+<div class="sheet" id="result" hidden><h2 id="rt"></h2><p class="score" id="rs"></p><p id="rr"></p><button class="cta" data-do="again" data-first id="again">Play again</button><p id="rwait" hidden>The host can start another match.</p><button class="txt" data-do="menu">Menu</button></div>
+<div class="sheet" id="online" hidden><h2>Play online</h2><p id="nmsg" role="status"></p>
+<div id="nchoose" hidden><button class="cta" data-do="create" data-first>Create match</button><span>or</span><form id="joinform"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Match code" placeholder="CODE"><button data-do="join" type="submit">Join</button></form></div>
+<div id="nwait" hidden><p class="score" id="ncode"></p><button class="txt" id="copy" data-do="copy">Copy code</button></div>
+<button class="txt" data-do="menu">Back to menu</button></div>
+<div class="sheet" id="help" hidden><h2>How to play</h2><ul>
+  <li><b>Aim with the mouse.</b> Point at the spot on the far court where you want the shuttle to land.</li>
+  <li><b>Left click</b> hits it there. Pointing deep gives a clear or a lift, the middle a flat drive, near the net a drop or a net shot. Your player swings overhead or underhand by themself.</li>
+  <li><b>Right click</b> smashes toward that spot. Jump first for a faster, steeper one. <b>Time it:</b> click just as the shuttle comes into reach above you. Too early or too late and it comes out slow. If the shuttle is too low to smash, you lift it instead.</li>
+  <li>The white ring closes in on where the shuttle will land. Red means it is going out: let it fall.</li>
+  <li><b>Read your opponent.</b> Everyone turns their head and shoulders toward where they are aiming, and the arrow on their floor ring points there too.</li>
+  <li>The score is on the TV beside the court. The ad boards show how fast each smash was.</li>
+  <li>The thin line under the shuttle shows how high it is. If it is just out of reach when you click, your player lunges for it.</li>
+  <li><b>Q dives</b> (A on AZERTY) at a shuttle you cannot run to, and plays it where you are pointing. Getting up takes a moment, so keep it for emergencies.</li>
+  <li>Serves go to the diagonal box. The narrow side strips are out, as in singles.</li></ul>
+  <button class="cta" data-do="back" data-first>Back</button></div>
+
+<script src="js/three.min.js"></script><script src="js/sim.js"></script><script src="js/ai.js"></script><script src="js/athlete.js"></script><script src="js/sounds.js"></script><script src="js/audio.js"></script><script src="js/view.js"></script><script src="js/direct.js"></script><script src="js/net.js"></script><script src="js/main.js"></script>
+</body></html>
