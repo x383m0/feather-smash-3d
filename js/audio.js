@@ -125,9 +125,10 @@
       // The shuttle touching down again as it tumbles: the small knocks from the end of the smash landing
       // recording, each played when the shuttle on screen meets the floor
       tap(x, speed) {
-        const q = rec.land_smash, t = ac.currentTime, level = 0.025 + 0.1 * Math.min(1, speed / 4); if (!q) return tone(bus(x, 0.4), t, 700, level, 0.02, 480);
-        const at = speed > 1.8 ? 1.383 : [2.168, 2.398, 2.568, 2.703, 2.808][Math.random() * 5 | 0], d = q.buf.getChannelData(0), a = at * q.buf.sampleRate | 0; let peak = 0; for (let i = a; i < a + q.buf.sampleRate * 0.05 && i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
-        const n = ac.createBufferSource(), g = ac.createGain(), v = level / (peak || 1); n.buffer = q.buf; n.playbackRate.value = r(0.96, 1.05); g.gain.setValueAtTime(v, t); g.gain.setValueAtTime(v, t + 0.05); g.gain.exponentialRampToValueAtTime(v * 0.001, t + 0.16); n.connect(g); g.connect(bus(x, 0.25)); n.start(t, at); n.stop(t + 0.18);
+        const q = rec.land_smash, t = ac.currentTime, hard = Math.min(1, speed / 2.6), level = 0.13 * hard ** 1.8; // loudness follows the energy of the bounce, and soft ones sound duller
+        if (!q) return tone(bus(x, 0.4), t, 700, level, 0.02, 480);
+        const at = speed > 1.4 ? 1.383 : [2.168, 2.398, 2.568, 2.703, 2.808][Math.random() * 5 | 0], d = q.buf.getChannelData(0), a = at * q.buf.sampleRate | 0; let peak = 0; for (let i = a; i < a + q.buf.sampleRate * 0.05 && i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
+        const n = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter(), v = level / (peak || 1); n.buffer = q.buf; n.playbackRate.value = r(0.96, 1.05); f.type = 'lowpass'; f.frequency.value = 1200 + 9000 * hard; g.gain.setValueAtTime(v, t); g.gain.setValueAtTime(v, t + 0.05); g.gain.exponentialRampToValueAtTime(v * 0.001, t + 0.16); n.connect(f); f.connect(g); g.connect(bus(x, 0.25)); n.start(t, at); n.stop(t + 0.18);
       },
       land(x, hard) { // hard: a smash hitting the floor, whose later bounces are played by tap()
         if (hard ? play('land_smash', x, 0.6, 0.6, r(0.97, 1.02)) : play(pick('land', 2), x, 0.22, 0.4, r(0.95, 1.05))) return;
