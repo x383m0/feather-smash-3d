@@ -15,7 +15,7 @@
   const IN = { LEFT: 1, RIGHT: 2, JUMP: 4, HIT: 8, SMASH: 16, FORWARD: 32, BACK: 64, DIVE: 128 }, BUTTONS = 24, CHEST = 1.25, WAIST = 0.98;
   const C = {
     HALF: 7.6, WIDE: 2.95, OUTER: 3.45, LONG: 6.75, NET: 1.2, SERVICE: 2.25, ENDWALL: 8.7, SIDEWALL: 4.4, // singles lines, doubles side line, long service line
-    G: 9.8, DRAG: 0.12, PACE: 1.15, FAST: 1.28, // PACE: shuttle flight speed; arcs keep their shape. FAST: extra for clears and lifts
+    G: 9.8, DRAG: 0.12, PACE: 1.15, FAST: 1.28, SLOW: 0.72, // PACE: shuttle flight speed; arcs keep their shape. FAST: extra for clears and lifts. SLOW: drops from the back line
     RUN: 7.9, ACCEL: 66, AIR_ACCEL: 14, JUMP: 4.9, AIR_RUN: 2.6, // AIR_RUN: top sideways speed while jumping
     PGRAV: 13.5,
     DIVE: 58, DIVE_SPEED: 10.5, // a dive lasts this many ticks, getting up included
@@ -160,7 +160,7 @@
     const w = serve ? 0.15 : 0.15 + (1 - sweet) * 1.3 + clamp((Math.hypot(b.vx, b.vy, b.vz) - 11) * 0.05, 0, 0.7);
     const tm = stroke === 'smash' ? smashTiming(p, b) : { q: 1, miss: '' };
     const v = shot(p, b, stroke, p.ax, p.az, serve && -serveZ(s), (rand(s) - 0.5) * w, (rand(s) - 0.5) * w * 0.6, sweet, tm.q);
-    b.vx = v.vx; b.vy = v.vy; b.vz = v.vz; b.k = v.shot === 'clear' || v.shot === 'lift' ? C.FAST : 1;
+    b.vx = v.vx; b.vy = v.vy; b.vz = v.vz; b.k = v.shot === 'clear' || v.shot === 'lift' ? C.FAST : v.shot === 'drop' ? 1 - (1 - C.SLOW) * clamp((Math.abs(b.x) - 3) / 3.5, 0, 1) : 1; // drops from close in keep their pace
     s.lastHit = i; s.rally++; s.bestRally = Math.max(s.bestRally, s.rally);
     s.events.push({ type: 'hit', i, shot: v.shot, air: !!v.air, dive: p.dive > 0, timing: tm.q, miss: tm.miss, x: b.x, y: b.y, z: b.z, sweet, speed: Math.hypot(b.vx, b.vy, b.vz) * C.PACE * b.k });
   }
