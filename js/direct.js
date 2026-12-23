@@ -37,7 +37,9 @@
       net.on('error', e => { clearTimeout(slow); no(fail(e.type)); if (e.type === 'peer-unavailable') stop('nobody'); });
     }).catch(e => { net.destroy(); throw e; });
     // The introduction server is only needed until the two are linked, so losing it later is harmless
-    net.on('disconnected', () => { if (closed || links.size) return; if (++tries > 5) return stop('lost'); setTimeout(() => { if (!closed && net.disconnected && !net.destroyed) net.reconnect(); }, 1000 * tries); });
+    net.on('disconnected', () => { if (closed || links.size) return; if (++tries > 30) return stop('lost'); setTimeout(retry, Math.min(5000, 1000 * tries)); });
+    const retry = () => { if (!closed && !links.size && net.disconnected && !net.destroyed) net.reconnect(); };
+    const seen = () => { if (!document.hidden) retry(); }; document.addEventListener('visibilitychange', seen); // back from sending the invite in another app
     net.on('connection', use);
     if (!host) { use(net.connect(id, { serialization: 'json', reliable: false })); timer = setTimeout(() => stop('blocked'), 20000); }
     const bye = () => { for (const l of links) if (l.open) try { l.send({ bye: 1 }); } catch { /* already gone */ } };
@@ -47,7 +49,7 @@
       patient: true, // reports by itself when nobody answers
       async presence(o) { mine = { ...mine, ...o }; for (const l of links) send(l); },
       onPeers(fn, bad) { onChange = fn; onError = bad; setTimeout(() => { if (closed) return; if (broken) bad(broken); else tell({ joined: [...peers.values()] }); }, 0); return () => { onChange = onError = null; }; },
-      async leave() { if (closed) return; closed = true; clearTimeout(timer); root.removeEventListener('pagehide', bye); bye(); setTimeout(() => net.destroy(), 300); },
+      async leave() { if (closed) return; closed = true; clearTimeout(timer); root.removeEventListener('pagehide', bye); document.removeEventListener('visibilitychange', seen); bye(); setTimeout(() => net.destroy(), 300); },
     };
   }
   root.Direct = { load, join };

@@ -94,16 +94,16 @@
   const screens = ['menu', 'pause', 'result', 'help', 'online'];
   function show(id) { screens.forEach(x => $(x).hidden = x !== id); $('touch').hidden = !!id || game.mode === 'duo'; const b = id && $(id).querySelector('[data-first]'); if (b) b.focus({ preventScroll: true }); }
   function menu() { hangUp(); snd.settle(); document.body.classList.add('menu'); start({ ...opt, mode: 'demo' }); show('menu'); sync(); }
-  function play() { if (opt.mode === 'online') { if (net && net.host && game.mode === 'online') return hostStart(); return lobby(); } document.body.classList.remove('menu'); snd.start(); save(); start(opt); show(null); }
+  function play() { if (opt.mode === 'online') { if (!net || game.mode !== 'online') return lobby(); if (net.host) return hostStart(); $('again').textContent = 'Starting…'; $('again').disabled = true; return net.rematch(); } document.body.classList.remove('menu'); snd.start(); save(); start(opt); show(null); }
   function pause(v) { if (!game || game.demo || game.s.phase === 'over') return; const on = game.mode === 'online'; game.open = v; game.paused = v && !on; $('ptitle').textContent = on ? 'Match menu' : 'Paused'; $('pnote').hidden = !on; $('quit').textContent = on ? 'Leave match' : 'Quit to menu'; release(); show(v ? 'pause' : null); if (!v) snd.start(); }
   function finish(s) {
-    const w = Athlete.CAST[game.o['p' + (s.winner + 1)]].name; const g = game, guest = g.mode === 'online' && g.me === 1; $('again').hidden = guest; $('rwait').hidden = !guest; $('rt').textContent = game.mode === 'duo' ? `Player ${s.winner + 1} wins` : s.winner === game.me ? 'You win' : w + ' wins';
+    const w = Athlete.CAST[game.o['p' + (s.winner + 1)]].name; const g = game; $('again').textContent = g.mode === 'online' ? 'Rematch' : 'Play again'; $('again').disabled = false; $('rt').textContent = game.mode === 'duo' ? `Player ${s.winner + 1} wins` : s.winner === game.me ? 'You win' : w + ' wins';
     $('rs').textContent = s.score.join(' – '); $('rr').textContent = `Longest rally: ${s.bestRally} ${s.bestRally === 1 ? 'shot' : 'shots'}`; setTimeout(() => { if (game === g) show('result'); }, 1500);
   }
 
   // ---- Online matches
   const say = (t, step) => { $('nmsg').textContent = t; $('nchoose').hidden = step !== 'choose'; $('nwait').hidden = step !== 'wait'; };
-  const HELLO = Net.direct ? 'Your friend opens this page too and types your match code. No account needed.' : 'Your friend needs this page open too, signed in to Claude. Use Share to invite them, then send them the match code.';
+  const HELLO = Net.direct ? 'Create a match and send your friend the link, or type the code they sent you. No account needed.' : 'Your friend needs this page open too, signed in to Claude. Use Share to invite them, then send them the match code.';
   function hangUp() { if (net) { net.close(); net = null; } attempt++; view.setArena(opt.arena); }
   let attempt = 0, guestCast = 3;
   function lobby(text) {
@@ -111,21 +111,31 @@
     const id = ++attempt; say(text || 'Connecting…', 'none'); if (text) return say(text + ' ' + HELLO, 'choose');
     Net.available().then(ok => { if (id === attempt) say(ok ? HELLO : Net.direct ? 'Online play could not load. Check your connection and try again.' : 'Online play only works when this page is opened on claude.ai by someone who is signed in and invited to it. It does not work from the downloaded files or a public link.', ok ? 'choose' : 'none'); });
   }
-  async function connect(role) {
+  async function connect(role, invited) {
     const code = role === 'host' ? Net.pickCode() : $('code').value.trim().toUpperCase(), id = ++attempt; if (!/^[A-Z]{4}$/.test(code)) { $('nmsg').textContent = 'Type the 4-letter code your friend sent you.'; $('code').focus(); return; }
     say(role === 'host' ? 'Opening a match…' : 'Looking for match ' + code + '…', 'none');
     try {
       const n = await Net.open(role, code, opt.p1, {
         ready: role === 'host' ? c => { guestCast = c; hostStart(); } : (m, s) => { view.setArena(m.arena); go({ ...m, me: 1 }, s); },
-        ended: t => { net = null; if (id === attempt) { view.setArena(opt.arena); lobby(t); } },
+        again: () => { if (net && game.mode === 'online' && game.s.phase === 'over') hostStart(); }, // the guest asked for a rematch
+        ended: t => { net = null; if (invited && t.startsWith('No match found')) t = 'This invite has run out. Ask your friend for a new link.'; if (id === attempt) { view.setArena(opt.arena); lobby(t); } },
       });
-      if (id !== attempt) return n.close(); net = n; if (role === 'host') { $('ncode').textContent = code; say('Send this code to your friend. The match starts when they join.', 'wait'); }
+      if (id !== attempt) return n.close(); net = n; if (role === 'host') { $('ncode').textContent = code; $('invite').hidden = !canLink; $('invite').textContent = SHARE ? 'Send invite' : 'Copy invite link'; say(canLink ? 'Send your friend the link, or tell them the code. The match starts when they join. Keep this page open.' : 'Send this code to your friend. The match starts when they join.', 'wait'); }
     } catch (e) { if (id === attempt) say(e.code === 'limit_reached' ? 'Too many matches are open right now. Try again in a minute.' : 'Could not connect. Try again in a moment.', 'choose'); }
   }
   $('joinform').addEventListener('submit', e => e.preventDefault()); // the button's click does the joining
   function go(o, s) { document.body.classList.remove('menu'); start({ ...o, mode: 'online' }, s); show(null); }
   function hostStart() { const m = { arena: opt.arena, points: +opt.points, p1: opt.p1, p2: guestCast }; net.begin(m); go({ ...m, me: 0 }); }
-  function copyCode() { navigator.clipboard?.writeText($('ncode').textContent).then(() => { $('copy').textContent = 'Copied'; setTimeout(() => $('copy').textContent = 'Copy code', 1500); }, () => {}); }
+  const canLink = Net.direct && /^http/.test(location.protocol), SHARE = coarse && !!navigator.share, copied = (id, text) => navigator.clipboard?.writeText(text).then(() => { const e = $(id), was = e.textContent; if (was === 'Copied') return; e.textContent = 'Copied'; setTimeout(() => e.textContent = was, 1500); }, () => {});
+  const copyCode = () => copied('copy', $('ncode').textContent);
+  function invite() { // phones open their own share menu; computers copy the link
+    const url = location.href.split('#')[0] + '#match=' + $('ncode').textContent; if (SHARE) navigator.share({ title: 'Feather Smash 3D', text: 'Play badminton with me', url }).catch(() => {}); else copied('invite', url);
+  }
+  function openInvite() { // the page was opened from an invite link: go straight into that match
+    const m = canLink && /^#match=([a-z]{4})$/i.exec(location.hash); if (!m) return; history.replaceState(null, '', location.href.split('#')[0]); if (game && game.mode === 'online') return; // used once, so a reload does not try it again
+    hangUp(); if (!game.demo) { document.body.classList.add('menu'); start({ ...opt, mode: 'demo' }); } show('online'); $('code').value = m[1].toUpperCase(); connect('guest', true);
+  }
+  addEventListener('hashchange', openInvite);
 
   function sync() {
     document.querySelectorAll('[data-set]').forEach(b => b.setAttribute('aria-pressed', String(opt[b.dataset.set]) === b.dataset.v));
@@ -137,7 +147,7 @@
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset; snd.start();
     if (d.set) { opt[d.set] = d.v; if (d.set === 'arena') view.setArena(d.v); sync(); save(); snd.click(); }
     if (d.cast) { const k = 'p' + d.cast, n = Athlete.CAST.length; do opt[k] = (opt[k] + +d.by + n) % n; while (opt.p1 === opt.p2 && opt.mode !== 'online'); sync(); save(); snd.click(); }
-    ({ play, again: play, resume: () => pause(false), menu, pausebtn: () => pause(true), help: () => show('help'), back: () => show('menu'), create: () => connect('host'), join: () => connect('guest'), copy: copyCode, mute: () => { opt.mute = !opt.mute; sync(); save(); } })[d.do]?.();
+    ({ play, again: play, resume: () => pause(false), menu, pausebtn: () => pause(true), help: () => show('help'), back: () => show('menu'), create: () => connect('host'), join: () => connect('guest'), copy: copyCode, invite, mute: () => { opt.mute = !opt.mute; sync(); save(); } })[d.do]?.();
   });
   // Volume sliders, the same pair on the menu and the pause screen. Letting go plays a sample
   const vols = [...document.querySelectorAll('[data-vol]')], showVol = () => vols.forEach(e => { const v = opt[e.dataset.vol]; e.value = v; e.nextElementSibling.textContent = v + '%'; });
@@ -185,6 +195,6 @@
   view.setArena(opt.arena);
   // Survive a republish of the page mid-match
   const hot = window.claude?.hot, boot = d => { if (d && d.s && d.o && d.s.b.z !== undefined) { document.body.classList.remove('menu'); start(d.o, d.s); game.paused = true; sync(); show('pause'); } else menu(); };
-  hot?.snapshot?.(() => game && !game.demo && game.mode !== 'online' && game.s.phase !== 'over' ? { o: game.o, s: game.s } : {}); if (hot?.ready) hot.ready(boot); else boot(hot?.data);
+  hot?.snapshot?.(() => game && !game.demo && game.mode !== 'online' && game.s.phase !== 'over' ? { o: game.o, s: game.s } : {}); if (hot?.ready) hot.ready(boot); else boot(hot?.data); openInvite();
   requestAnimationFrame(frame); window.__game = () => game; window.__view = view;
 }

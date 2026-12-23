@@ -33,10 +33,10 @@
   </section>
 </main>
 <div class="sheet" id="pause" hidden><h2 id="ptitle">Paused</h2><p id="pnote" hidden>The match keeps going while this is open.</p><button class="cta" data-do="resume" data-first>Resume</button><button class="txt" data-do="mute" id="mute2">Sound on</button><div class="vols"><label>Sound effects <input type="range" id="fx2" data-vol="fx" min="0" max="100" step="1"><output></output></label><label>Crowd <input type="range" id="cr2" data-vol="crowd" min="0" max="100" step="1"><output></output></label></div><button class="txt" data-do="menu" id="quit">Quit to menu</button></div>
-<div class="sheet" id="result" hidden><h2 id="rt"></h2><p class="score" id="rs"></p><p id="rr"></p><button class="cta" data-do="again" data-first id="again">Play again</button><p id="rwait" hidden>The host can start another match.</p><button class="txt" data-do="menu">Menu</button></div>
+<div class="sheet" id="result" hidden><h2 id="rt"></h2><p class="score" id="rs"></p><p id="rr"></p><button class="cta" data-do="again" data-first id="again">Play again</button><button class="txt" data-do="menu">Menu</button></div>
 <div class="sheet" id="online" hidden><h2>Play online</h2><p id="nmsg" role="status"></p>
 <div id="nchoose" hidden><button class="cta" data-do="create" data-first>Create match</button><span>or</span><form id="joinform"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Match code" placeholder="CODE"><button data-do="join" type="submit">Join</button></form></div>
-<div id="nwait" hidden><p class="score" id="ncode"></p><button class="txt" id="copy" data-do="copy">Copy code</button></div>
+<div id="nwait" hidden><p class="score" id="ncode"></p><button class="cta" id="invite" data-do="invite">Copy invite link</button><button class="txt" id="copy" data-do="copy">Copy code</button></div>
 <button class="txt" data-do="menu">Back to menu</button></div>
 <div class="sheet" id="help" hidden><h2>How to play</h2><ul>
   <li><b>Aim with the mouse.</b> Point at the spot on the far court where you want the shuttle to land.</li>

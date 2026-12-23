@@ -71,7 +71,7 @@
       for (const s of [-1, 1]) for (let i = 0; i < 12; i++) { const x0 = -C.HALF + 2 * C.HALF * i / 12, x1 = x0 + 2 * C.HALF / 12, a = [x0, s * C.WIDE], b = [x1, s * C.WIDE], c = [x0, s * C.OUTER], d = [x1, s * C.OUTER]; if (s > 0) { face(a, c, b, tram); face(c, d, b, tram); } else { face(a, b, c, tram); face(c, b, d, tram); } }
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
       const surf = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.02, envMap: sheen, envMapIntensity: 0.55 })); surf.receiveShadow = true; g.add(surf);
-      const white = std('#ffffff', { roughness: 0.6, flatShading: false }), L = 0.05; const line = (w, d, x, z) => flat(g, w, d, x, 0.006, z, white);
+      const white = std('#ffffff', { roughness: 0.6, flatShading: false }), L = C.LINE; const line = (w, d, x, z) => flat(g, w, d, x, 0.006, z, white);
       for (const z of [-C.OUTER, -C.WIDE, C.WIDE, C.OUTER]) line(2 * C.HALF + L, L, 0, z); for (const x of [-C.HALF, -C.LONG, -C.SERVICE, C.SERVICE, C.LONG, C.HALF]) line(L, 2 * C.OUTER, x, 0); for (const s of [-1, 1]) line(C.HALF - C.SERVICE, L, s * (C.HALF + C.SERVICE) / 2, 0);
       // Pools of light on the floor
       for (const [x, z] of [[-4.5, 0], [4.5, 0]]) flat(g, 9, 7.5, x, 0.009, z, basic(A.glow, add({ map: glow, opacity: 0.13 })));
@@ -319,7 +319,7 @@ if (speed > 0.45 && T.wait <= 0) { T.wait = 0.07; if (T.age > 0.05) ui.tap(p.z, 
       if (e.type === 'dive') burst(e.x, 0.05, e.z, 9, ['#dff3ff'], 2, 0.8);
       if (e.type === 'jump') burst(e.x, 0.05, e.z, 7, ['#dff3ff'], 1.6, 0.6); if (e.type === 'thud') { burst(e.x, 0.05, e.z, e.dive ? 18 : 6, ['#dff3ff'], e.dive ? 2.6 : 1.2, 0.9); if (e.dive && !calm) shake = Math.max(shake, 0.07); }
       if (e.type === 'net') { netKick = 1; netZ = e.z; }
-      if (e.type === 'land') { startTumble(e); seat(mark, e.x, e.z, 0.085, 0.024); mark.visible = true; burst(e.x, 0.07, e.z, hot ? 16 : 9, ['#ffffff'], hot ? 3 : 1.8, 1.6); if (hot && !Sim.isOut(e) && !calm) shake = 0.14; }
+      if (e.type === 'land') { startTumble(e); seat(mark, e.x, e.z, C.MARK, 0.024); mark.visible = true; burst(e.x, 0.07, e.z, hot ? 16 : 9, ['#ffffff'], hot ? 3 : 1.8, 1.6); if (hot && !Sim.isOut(e) && !calm) shake = 0.14; }
       if (e.type === 'point') cheer = 1.7;
       if (e.type === 'over') { cheer = 7; for (let i = 0; i < (calm ? 20 : 180); i++) bits.push({ x: Math.random() * 14 - 7, y: 4 + Math.random() * 4, z: Math.random() * 7 - 3.5, vx: Math.random() - 0.5, vy: -1, vz: Math.random() - 0.5, r: 0.05 + Math.random() * 0.05, a: Math.random() * 6, w: Math.random() * 10 - 5, t: 0, life: 5, col: ['#c6ee1c', '#ffb21f', '#ffffff', '#ff5a3c', '#2fc6f0'][i % 5], g: 0.4 }); }
     }

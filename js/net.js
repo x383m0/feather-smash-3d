@@ -26,20 +26,20 @@
 
   const direct = !(root.claude && root.claude.use), roomReady = direct ? null : root.claude.use('room').catch(() => null);
   const getLobby = () => direct ? root.Direct.load().then(() => root.Direct, () => null) : roomReady;
-  const WHY = { nobody: 'No match found with that code.', blocked: 'Found the match, but your two networks would not connect. Try another Wi-Fi or a phone hotspot.' };
+  const WHY = { nobody: 'No match found with that code.', blocked: 'Found the match, but could not connect to it. Your friend needs to have the game open on screen. If they do, try another Wi-Fi or a phone hotspot.' };
 
   /* cb: status(text), ready(meta) when both players are here, ended(text) */
   async function open(role, code, me, cb) {
     const lobby = await getLobby(); if (!lobby) throw new Error('unavailable');
     const room = await lobby.join('fs3d-' + code.toLowerCase(), role), host = role === 'host', offs = [];
-    let peer = null, closed = false, epoch = 0, meta = null, heard = 0, seq = 0, ack = 0, queue = [], lastIn = 0, log = [], evId = 0, seen = 0, pending = [], fresh = null, hostIn = 0, ticks = 0, own = new Set();
+    let peer = null, closed = false, epoch = 0, meta = null, heard = 0, seq = 0, ack = 0, queue = [], lastIn = 0, log = [], evId = 0, seen = 0, pending = [], fresh = null, asked = 0, hostIn = 0, ticks = 0, own = new Set();
     const end = text => { if (closed) return; api.close(); cb.ended(text); };
     const say = o => { if (!closed) room.presence(o).catch(() => {}); };
 
     function read(q) { // newest message from the other player
       const d = q.presence; heard = performance.now();
       if (host) {
-        if (d.g !== epoch || !Array.isArray(d.i)) return; const top = num(d.q), L = d.i.slice(-KEEP);
+        if (d.again && d.again === epoch && asked !== epoch) { asked = epoch; cb.again(); return; } if (d.g !== epoch || !Array.isArray(d.i)) return; const top = num(d.q), L = d.i.slice(-KEEP);
         L.forEach((v, k) => { const n = top - L.length + 1 + k; if (n > seq) { queue.push([n, num(v) & 0x3fffff]); seq = n; } }); if (queue.length > 90) queue.splice(0, queue.length - 10);
       } else {
         if (!d.s || !d.m) return;
@@ -70,6 +70,7 @@
         pending.push([++seq, input]); Sim.step(s, [hostIn, input]); if (seq % 2 === 0) say({ g: epoch, q: seq, i: pending.slice(-KEEP).map(q => q[1]) });
         const mine = s.events.filter(e => e.i === 1 && ['swing', 'jump', 'thud', 'dive', 'hit'].includes(e.type)); for (const e of mine) if (e.type === 'hit') own.add(mark(s)); return mine;
       },
+      rematch() { say({ again: epoch }); }, // ask the host for another match after this one
       behind: () => pending.length > 90,
     };
 

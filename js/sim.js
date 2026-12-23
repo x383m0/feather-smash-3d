@@ -14,7 +14,7 @@
   const DT = 1 / 60;
   const IN = { LEFT: 1, RIGHT: 2, JUMP: 4, HIT: 8, SMASH: 16, FORWARD: 32, BACK: 64, DIVE: 128 }, BUTTONS = 24, CHEST = 1.25, WAIST = 0.98;
   const C = {
-    HALF: 7.6, WIDE: 2.95, OUTER: 3.45, LONG: 6.75, NET: 1.2, SERVICE: 2.25, ENDWALL: 8.7, SIDEWALL: 4.4, // singles lines, doubles side line, long service line
+    HALF: 7.6, WIDE: 2.95, OUTER: 3.45, LONG: 6.75, NET: 1.2, SERVICE: 2.25, MARK: 0.085, LINE: 0.05, FLOOR: 0.04, ENDWALL: 8.7, SIDEWALL: 4.4, // singles lines, doubles side line, long service line. MARK: radius of the landing dot, LINE: width of a painted line, FLOOR: shuttle height when it lands
     G: 9.8, DRAG: 0.12, PACE: 1.15, FAST: 1.28, DRIVE: 95 / 3.6, // PACE: shuttle flight speed; arcs keep their shape. FAST: extra for clears and lifts. DRIVE: top speed of a drive, m/s
     RUN: 7.9, ACCEL: 66, AIR_ACCEL: 14, JUMP: 4.9, AIR_RUN: 2.6, // AIR_RUN: top sideways speed while jumping
     PGRAV: 13.5,
@@ -75,12 +75,16 @@
     b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
   }
 
+  // A tick can end below the floor: go back to where the shuttle met it, having come from px, py, pz
+  function touchDown(b, px, py, pz) { const k = py > C.FLOOR ? (py - C.FLOOR) / (py - b.y) : 1; b.x = px + (b.x - px) * k; b.z = pz + (b.z - pz) * k; b.y = C.FLOOR; }
+
   // Full flight to the floor: landing point and height at the net
   function trace(b0) {
     const b = { ...b0 }; let net = null, t = 0;
-    for (; t < 360 && b.y > 0; t++) {
-      const px = b.x, py = b.y; fly(b, DT);
+    for (; t < 360 && b.y > C.FLOOR; t++) {
+      const px = b.x, py = b.y, pz = b.z; fly(b, DT);
       if (net === null && px * b.x <= 0 && px !== b.x) net = py + (b.y - py) * (px / (px - b.x));
+      if (b.y <= C.FLOOR) touchDown(b, px, py, pz);
     }
     return { x: b.x, z: b.z, net, t };
   }
@@ -266,24 +270,26 @@
     if ((top >= s.target && Math.abs(a - b) >= 2) || top >= cap) s.winner = winner;
   }
 
-  const isOut = b => Math.abs(b.x) > C.HALF + 0.04 || Math.abs(b.z) > C.WIDE + 0.04; // on the line is in
+  const EDGE = C.LINE / 2 + C.MARK; // in as long as the landing dot touches the line, so the call always agrees with what is on screen
+  const isOut = b => Math.abs(b.x) > C.HALF + EDGE || Math.abs(b.z) > C.WIDE + EDGE;
 
   function moveShuttle(s) {
     const b = s.b;
     if (s.phase === PHASE.SERVE) return holdShuttle(s);
     if (b.dead) return;
-    const px = b.x, py = b.y; fly(b, DT);
+    const px = b.x, py = b.y, pz = b.z; let netted = false; fly(b, DT);
     if (px * b.x <= 0 && px !== b.x) {
       const y = py + (b.y - py) * (px / (px - b.x));
       if (y < C.NET && Math.abs(b.z) < C.OUTER) {
         const from = Math.sign(px) || -Math.sign(b.vx);
-        b.x = from * 0.06; b.y = y; b.vx = from * 0.5; b.vy *= 0.2; b.vz *= 0.15;
+        b.x = from * 0.06; b.y = y; b.vx = from * 0.5; b.vy *= 0.2; b.vz *= 0.15; netted = true;
         s.events.push({ type: 'net', y, z: b.z });
       }
     }
-    if (b.y <= 0.04) {
+    if (b.y <= C.FLOOR) {
+      if (!netted) touchDown(b, px, py, pz);
       const w = C.PACE * (b.k || 1), way = { vx: b.vx * w, vy: b.vy * w, vz: b.vz * w }; // how it hit the floor, for the tumble on screen
-      b.y = 0.04; b.dead = true; b.vx = b.vy = b.vz = 0;
+      b.y = C.FLOOR; b.dead = true; b.vx = b.vy = b.vz = 0;
       s.events.push({ type: 'land', x: b.x, z: b.z, ...way });
       if (s.phase !== PHASE.RALLY) return;
       const h = s.lastHit, own = b.x * s.p[h].side > 0;

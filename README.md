@@ -28,3 +28,5 @@ How the two pages reach each other depends on where the game runs:
 
 - **Any website, such as GitHub Pages:** `js/direct.js` connects the two browsers directly. The free public PeerJS server only introduces them. Nobody needs an account. Set `window.PEER_SERVER` to use your own PeerJS server.
 - **The claude.ai page:** the artifact `room`, for signed-in people the page is shared with.
+
+The host's waiting screen gives an invite link (`#match=CODE`) that takes a friend straight into the match. After a match either player can start a rematch.
