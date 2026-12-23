@@ -22,7 +22,7 @@
     const s = clean(d, shape); s.phase = Object.values(Sim.PHASE).includes(d && d.phase) ? d.phase : 'serve'; s.p[0].side = -1; s.p[1].side = 1; s.server = s.server ? 1 : 0; s.lastHit = clampInt(s.lastHit, -1, 1); s.winner = clampInt(s.winner, -1, 1); s.events = []; return s;
   }
   const clampInt = (v, a, b) => Math.max(a, Math.min(b, Math.round(num(v)))), oneOf = (v, L) => L.includes(v) ? v : '';
-  const cleanEvent = e => ({ id: num(e.id), type: oneOf(e.type, ['hit', 'swing', 'jump', 'thud', 'dive', 'net', 'land', 'point', 'over']), i: clampInt(e.i, 0, 1), winner: clampInt(e.winner, 0, 1), shot: oneOf(e.shot, ['serve', 'clear', 'lift', 'drive', 'drop', 'net', 'smash']), miss: oneOf(e.miss, ['early', 'late']), reason: oneOf(e.reason, ['In', 'Out', 'Net']), air: !!e.air, dive: !!e.dive, x: num(e.x), y: num(e.y), z: num(e.z), sweet: num(e.sweet), timing: num(e.timing, 1), speed: num(e.speed), n: num(e.n) });
+  const cleanEvent = e => ({ id: num(e.id), type: oneOf(e.type, ['hit', 'swing', 'jump', 'thud', 'dive', 'net', 'land', 'point', 'over']), i: clampInt(e.i, 0, 1), winner: clampInt(e.winner, 0, 1), shot: oneOf(e.shot, ['serve', 'clear', 'lift', 'drive', 'drop', 'net', 'smash']), miss: oneOf(e.miss, ['early', 'late']), reason: oneOf(e.reason, ['In', 'Out', 'Net']), air: !!e.air, dive: !!e.dive, x: num(e.x), y: num(e.y), z: num(e.z), vx: num(e.vx), vy: num(e.vy), vz: num(e.vz), sweet: num(e.sweet), timing: num(e.timing, 1), speed: num(e.speed), n: num(e.n) });
 
   const direct = !(root.claude && root.claude.use), roomReady = direct ? null : root.claude.use('room').catch(() => null);
   const getLobby = () => direct ? root.Direct.load().then(() => root.Direct, () => null) : roomReady;

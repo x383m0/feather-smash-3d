@@ -236,6 +236,36 @@
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1, 4), basic('#ffffff', soft({ opacity: 0.35 }))); scene.add(pole);
     const path = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial(soft({ size: 0.13, map: dot, color: '#fff', opacity: 0.85 }))); path.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(90 * 3), 3)); path.frustumCulled = false; scene.add(path);
 
+    /* After it lands the shuttle is a small rigid body: a heavy cork and a light ring of feather tips, held
+     * at fixed distances. How it bounces, flips and rolls follows from its speed and angle at the floor.
+     * Only a picture: the point is already over, so rules and online play never see it. */
+    const mark = new THREE.Mesh(new THREE.CircleGeometry(1, 28), basic('#2b2d31', { transparent: true, opacity: 0.75, depthWrite: false })); mark.rotation.x = -Math.PI / 2; mark.visible = false; mark.renderOrder = 1; scene.add(mark);
+    const SB = 0.6, CORK = 0.037, TIPS = 6, LONG = 0.42 * SB, WIDE = 0.165 * SB; let tumble = null;
+    function startTumble(e) {
+      const v = V(e.vx || 0, e.vy || 0, e.vz || 0); if (!(v.length() > 0.5)) v.set(0, -3, 0); if (v.length() > 40) v.setLength(40); const ax = v.clone().normalize(), up = V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).cross(ax).normalize(), sd = ax.clone().cross(up), P = [V(e.x, CORK, e.z)];
+      for (let i = 0; i < TIPS; i++) { const a = i / TIPS * Math.PI * 2; P.push(P[0].clone().addScaledVector(ax, -LONG).addScaledVector(up, Math.cos(a) * WIDE).addScaledVector(sd, Math.sin(a) * WIDE)); }
+      const low = Math.min(0, ...P.map(p => p.y)); P.forEach(p => p.y -= low);
+      const links = []; P.forEach((p, i) => { for (let j = 0; j < i; j++) links.push([i, j, p.distanceTo(P[j])]); });
+      tumble = { P, V: P.map((p, i) => v.clone().add(V(Math.random() - 0.5, 0, Math.random() - 0.5).multiplyScalar(i ? v.length() * 0.05 : 0))), O: P.map(p => p.clone()), links, side: Math.sign(e.x) || 1, left: 0, wait: 0, age: 0 };
+    }
+    function stepTumble(dt) {
+      const T = tumble, H = 1 / 480, d = V(0, 0, 0), hit = []; T.left = Math.min(0.1, T.left + dt);
+      for (; T.left >= H; T.left -= H) { T.age += H; T.wait -= H;
+        T.P.forEach((p, i) => { const v = T.V[i]; T.O[i].copy(p); v.y -= C.G * H; v.multiplyScalar(1 / (1 + (i ? 1.5 : 0.25) * v.length() * H)); hit[i] = 0; p.addScaledVector(v, H); }); // feathers catch the air, the cork does not
+        for (let n = 0; n < 6; n++) {
+          for (const [i, j, L] of T.links) { const wi = i ? 1 : 0.12, wj = j ? 1 : 0.12, a = T.P[i], b = T.P[j]; d.subVectors(a, b); const D = d.length() || 1e-6; d.multiplyScalar((D - L) / D / (wi + wj)); a.addScaledVector(d, -wi); b.addScaledVector(d, wj); }
+          T.P.forEach((p, i) => { const r = i ? 0.004 : CORK; if (p.y < r) { const push = r - p.y, dx = p.x - T.O[i].x, dz = p.z - T.O[i].z, s = Math.hypot(dx, dz), grip = Math.min(1, 0.45 * push / (s || 1)); hit[i] = 1; p.y = r; p.x -= dx * grip; p.z -= dz * grip; } if (p.x * T.side < 0.06 && p.y < C.NET) p.x = 0.06 * T.side; }); // the floor, and the net
+        }
+        T.P.forEach((p, i) => {
+          const v = T.V[i], vn = v.y; v.subVectors(p, T.O[i]).divideScalar(H); if (!hit[i]) return;
+          const speed = Math.max(0, -vn), e = speed > 0.35 ? (i ? 0.35 : 0.95) / (1 + speed * 0.05) : 0; v.y = Math.max(e * speed, Math.min(v.y, 0)); // cork springs, feathers hardly do; hard hits lose more
+if (speed > 0.45 && T.wait <= 0) { T.wait = 0.07; if (T.age > 0.05) ui.tap(p.z, i ? speed * 0.6 : speed); }
+        });
+      }
+      const c = V(0, 0, 0); for (let i = 1; i <= TIPS; i++) c.addScaledVector(T.P[i], 1 / TIPS); const X = T.P[0].clone().sub(c).normalize(), Y = T.P[1].clone().sub(c); Y.addScaledVector(X, -Y.dot(X)).normalize();
+      bird.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, X.clone().cross(Y))); spinner.rotation.x = 0; bird.position.copy(T.P[0]).addScaledVector(X, -0.09 * SB); lastBird.copy(X);
+    }
+
     // Ribbon meshes: shuttle trail and racket streaks
     const ribbon = max => { const p = new Float32Array(max * 6), a = new Float32Array(max * 8), g = new THREE.BufferGeometry(), idx = []; for (let i = 0; i < max - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(idx); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(a, 4)); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial(soft({ vertexColors: true, side: THREE.DoubleSide, fog: false }))); m.frustumCulled = false; m.renderOrder = 3; scene.add(m);
       return (L, tint) => { const n = Math.min(max, L.length), c = new THREE.Color(tint); for (let i = 0; i < n; i++) { const q = L[i]; p.set(q.a, i * 6); p.set(q.b, i * 6 + 3); for (const o of [0, 4]) { a[i * 8 + o] = c.r; a[i * 8 + o + 1] = c.g; a[i * 8 + o + 2] = c.b; a[i * 8 + o + 3] = q.o; } } g.setDrawRange(0, Math.max(0, n - 1) * 6); g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true; }; };
@@ -289,7 +319,7 @@
       if (e.type === 'dive') burst(e.x, 0.05, e.z, 9, ['#dff3ff'], 2, 0.8);
       if (e.type === 'jump') burst(e.x, 0.05, e.z, 7, ['#dff3ff'], 1.6, 0.6); if (e.type === 'thud') { burst(e.x, 0.05, e.z, e.dive ? 18 : 6, ['#dff3ff'], e.dive ? 2.6 : 1.2, 0.9); if (e.dive && !calm) shake = Math.max(shake, 0.07); }
       if (e.type === 'net') { netKick = 1; netZ = e.z; }
-      if (e.type === 'land') { burst(e.x, 0.07, e.z, hot ? 16 : 9, ['#ffffff'], hot ? 3 : 1.8, 1.6); if (hot && !Sim.isOut(e) && !calm) shake = 0.14; }
+      if (e.type === 'land') { startTumble(e); seat(mark, e.x, e.z, 0.085, 0.024); mark.visible = true; burst(e.x, 0.07, e.z, hot ? 16 : 9, ['#ffffff'], hot ? 3 : 1.8, 1.6); if (hot && !Sim.isOut(e) && !calm) shake = 0.14; }
       if (e.type === 'point') cheer = 1.7;
       if (e.type === 'over') { cheer = 7; for (let i = 0; i < (calm ? 20 : 180); i++) bits.push({ x: Math.random() * 14 - 7, y: 4 + Math.random() * 4, z: Math.random() * 7 - 3.5, vx: Math.random() - 0.5, vy: -1, vz: Math.random() - 0.5, r: 0.05 + Math.random() * 0.05, a: Math.random() * 6, w: Math.random() * 10 - 5, t: 0, life: 5, col: ['#c6ee1c', '#ffb21f', '#ffffff', '#ff5a3c', '#2fc6f0'][i % 5], g: 0.4 }); }
     }
@@ -337,7 +367,9 @@
 
       // Shuttle, its shadow and a thin line down to the floor so its height can be read
       bird.position.set(bx, by, bz); spinner.rotation.x = s.phase === PHASE.RALLY ? t * 9 : 0; const v = V(b.vx, b.vy, b.vz); if (v.length() > 0.5) lastBird.lerp(v.normalize(), dt ? 0.5 : 0).normalize(); else if (s.phase === PHASE.SERVE) lastBird.set(0.25, -1, 0).normalize(); bird.quaternion.setFromUnitVectors(V(1, 0, 0), lastBird);
-      birdBlob.visible = pole.visible = s.phase === PHASE.RALLY; seat(birdBlob, bx, bz, 0.34 + by * 0.05, 0.022); pole.position.set(bx, by / 2, bz); pole.scale.y = Math.max(0.01, by);
+      if (s.phase === PHASE.RALLY) { tumble = null; if (s.rally > 1) mark.visible = false; } else if (s.phase === PHASE.SERVE) tumble = null;
+      if (tumble) stepTumble(dt);
+      pole.visible = s.phase === PHASE.RALLY; birdBlob.visible = pole.visible || !!tumble; if (tumble) seat(birdBlob, bird.position.x, bird.position.z, 0.3, 0.022); else seat(birdBlob, bx, bz, 0.34 + by * 0.05, 0.022); pole.position.set(bx, by / 2, bz); pole.scale.y = Math.max(0.01, by);
       if (s.phase === PHASE.RALLY && dt) { trail.push([bx, by, bz]); if (trail.length > 24) trail.shift(); } else if (dt) trail.shift();
       // Landing spot for whoever has to play it
       const i = 1 - s.lastHit; land.visible = landIn.visible = false; if (s.phase === PHASE.RALLY && s.lastHit >= 0 && opt.human && opt.human[i]) { const e = Sim.trace(b); if (e.x * s.p[i].side > 0) { const ink = Sim.isOut(e) ? '#ff4d3d' : '#ffffff'; land.visible = landIn.visible = true; seat(land, e.x, e.z, 0.35 + Math.min(1.6, e.t / 60 * 1.1), 0.028); seat(landIn, e.x, e.z, 0.2, 0.029); land.material.color.set(ink); landIn.material.color.set(ink); } }
@@ -355,7 +387,7 @@
     const heroCam = new THREE.PerspectiveCamera(34, 1, 0.1, 80);
     function hero(who, t, dt) {
       heroOn = true; shownState = null; tvs.visible = false; call = null; if (news) { news = 0; idle(); } ends[-1].visible = ends[1].visible = true; effects(dt, t); if (calm) t = 0; const o = Math.sin(t * 1.6), at = { x: -3.2, y: 0.5 + o * 0.05, z: 0 }; ui.cursor(null);
-      for (const e of [arrows[0], arrows[1], rings[0], rings[1], blobs[1], birdBlob, pole, land, landIn, goal, goalIn, path]) e.visible = false; bodies[1].setVisible(false); drawTrail([], '#fff'); drawSwing.forEach(f => f([], '#fff'));
+      for (const e of [arrows[0], arrows[1], rings[0], rings[1], blobs[1], birdBlob, mark, pole, land, landIn, goal, goalIn, path]) e.visible = false; bodies[1].setVisible(false); drawTrail([], '#fff'); drawSwing.forEach(f => f([], '#fff'));
       const p = { ...Athlete.POSES.airBow, fa: 168 + o * 3, ra: 214 + o * 5, ub: 56 + o * 3, fb: 74 + o * 4, l2: -34 - o * 2, tw: -0.8, head: 12, turn: -0.25, sway: -0.5 - o * 0.2, yaw: 0 }; bodies[0].setVisible(true); bodies[0].draw(Athlete.CAST[who], p, at, -1); blobs[0].visible = true; seat(blobs[0], at.x, at.z, 1.5, 0.015);
       mesh.visible = tape.visible = posts.visible = false; bird.visible = true; spinner.rotation.x = t * 0.6; bird.scale.setScalar(0.42); bird.position.set(-2.35, 2.45 + o * 0.03, -0.55); lastBird.set(-0.75, -0.6, 0.2).normalize(); bird.quaternion.setFromUnitVectors(V(1, 0, 0), lastBird);
       const tall = W < 821 && H > 520, a = 0.6 + Math.sin(t * 0.25) * 0.25, D = tall ? 6 : 4.7; heroCam.aspect = W / H; heroCam.position.set(at.x + Math.cos(a) * D, 0.9, Math.sin(a) * D); heroCam.lookAt(at.x, 1.5, 0);
@@ -382,8 +414,8 @@
     return { say(text, sub, ms, i) { call = { text, sub, time: ms / 1000 }; if (i >= 0) flashNews(text.toUpperCase(), INKS[i], '#10131d', 1.6); }, hype, draw, hero, onEvent, aimFrom, resize, toScreen, cams, setArena(a) { const next = ARENAS[a] ? a : 'blue'; if (next === arena) return; arena = next; rebuild(); }, setCast(a) { cast = a; }, lockQuality(n = 0) { locked = true; detail(n); }, get level() { return level; }, blockers(i) { // solid things between camera i and a grid of points on the court
       for (const e of [-1, 1]) ends[e].visible = e !== (i ? 1 : -1); const out = new Set(), c = cams[i], q = new THREE.Raycaster(); q.camera = c; const shown = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
       for (let x = -1; x <= 1; x += 0.25) for (let z = -1; z <= 1; z += 0.25) { const p = V(x * C.HALF, 0.03, z * C.OUTER), d = p.clone().sub(c.position), l = d.length(); q.set(c.position, d.normalize()); q.near = c.near; q.far = l - 0.02; for (const h of q.intersectObject(court, true)) if (shown(h.object) && !posts.children.includes(h.object)) out.add(h.object.type + ' at ' + h.point.toArray().map(n => n.toFixed(1))); } return [...out]; },
-    get mem() { return { ...gl.info.memory, programs: gl.info.programs.length }; },
-    get info() { return gl.info.render; }, setPitch(a) { pitch = clamp(+a || 60, 25, 80); refit(); }, setViews(v) { views = v; resize(); }, reset() { actors = [Athlete.animator(), Athlete.animator()]; swings = [[], []]; trail.length = bits.length = 0; cheer = hot = punch = shake = 0; call = null; if (news) { news = 0; idle(); } } };
+    get tumbling() { return tumble && { at: bird.position.toArray(), dir: lastBird.toArray(), age: tumble.age, P: tumble.P.map(p => p.toArray()), V: tumble.V.map(p => p.length()) }; }, get mem() { return { ...gl.info.memory, programs: gl.info.programs.length }; },
+    get info() { return gl.info.render; }, setPitch(a) { pitch = clamp(+a || 60, 25, 80); refit(); }, setViews(v) { views = v; resize(); }, reset() { tumble = null; mark.visible = false; actors = [Athlete.animator(), Athlete.animator()]; swings = [[], []]; trail.length = bits.length = 0; cheer = hot = punch = shake = 0; call = null; if (news) { news = 0; idle(); } } };
   }
   root.View = { create, INKS };
 })(window);

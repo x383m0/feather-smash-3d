@@ -279,8 +279,9 @@
       }
     }
     if (b.y <= 0.04) {
+      const w = C.PACE * (b.k || 1), way = { vx: b.vx * w, vy: b.vy * w, vz: b.vz * w }; // how it hit the floor, for the tumble on screen
       b.y = 0.04; b.dead = true; b.vx = b.vy = b.vz = 0;
-      s.events.push({ type: 'land', x: b.x, z: b.z });
+      s.events.push({ type: 'land', x: b.x, z: b.z, ...way });
       if (s.phase !== PHASE.RALLY) return;
       const h = s.lastHit, own = b.x * s.p[h].side > 0;
       if (own) endRally(s, 1 - h, 'Net'); else if (isOut(b)) endRally(s, 1 - h, 'Out'); else endRally(s, h, 'In');

@@ -2,7 +2,7 @@
 {
   const { Sim, AI, Athlete, View, Sound, Net } = window, { IN } = Sim, $ = id => document.getElementById(id);
   // The cursor label and floating texts are plain HTML on top of the 3D canvas
-  const ui = { step(z) { snd.step(z * 2); }, cursor(m, word, ink, smash) { const e = $('aim'); e.hidden = !m; if (!m) return; e.style.transform = `translate(${m.x}px,${m.y}px)`; e.style.setProperty('--ink', ink); e.classList.toggle('flip', m.x > innerWidth - 150); $('word').textContent = word; $('smash').hidden = !smash; } };
+  const ui = { step(z) { snd.step(z * 2); }, tap(z, speed) { snd.tap(z * 2, speed); }, cursor(m, word, ink, smash) { const e = $('aim'); e.hidden = !m; if (!m) return; e.style.transform = `translate(${m.x}px,${m.y}px)`; e.style.setProperty('--ink', ink); e.classList.toggle('flip', m.x > innerWidth - 150); $('word').textContent = word; $('smash').hidden = !smash; } };
   const view = View.create($('stage'), ui), snd = Sound.create(), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const opt = { mode: 'solo', level: 'medium', points: '11', arena: 'blue', p1: 0, p2: 3, mute: false, fx: 75, crowd: 75 };
   try { Object.assign(opt, JSON.parse(localStorage.getItem('feather-smash-3d') || '{}')); } catch {}

@@ -108,6 +108,7 @@
     serve: [[0.45, 'serveBack'], [1, 'serveHit'], [1.4, 'served'], [2, 'served'], [3, 'ready']],
   };
   const DIVE = [[4, 'leap'], [9, 'stretch'], [20, 'stretch'], [26, 'slide'], [36, 'slide'], [46, 'pushup'], [58, 'ready']]; // in game ticks
+  const BACK = -0.85; // how far to the backhand side (m) a high shuttle must be before the player turns for a backhand; nearer ones are taken overhead
   const LEGS = ['f1x', 'f1y', 'f1a', 'f1z', 'f2x', 'f2y', 'f2a', 'f2z'], NUM = Object.keys(B), RAD = Math.PI / 180;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), blend = (a, b, t) => { const o = {}; for (const k of NUM) o[k] = a[k] + (b[k] - a[k]) * t; return o; };
   // Pose at time u on a clip that starts from pose `from` (Hermite, so joints never stop dead at a key)
@@ -153,7 +154,7 @@
           const was = Math.floor(phase / Math.PI); phase += speed * dt * (2.05 + (1 - gait) * 0.75); const now = Math.floor(phase / Math.PI); if (now !== was && run > 0.55 && !air && !p.dive && (gait > 0.5 || now % 2 === 0)) touched = true; }
         sway += (clamp(-vf * 0.09 - p.vy * 0.06, -0.8, 0.8) - sway) * ease(9);
         const s = info.soon, guard = !clip && !air && (smashed || info.threat) ? 1 : 0, wantH = !clip && !guard && s && s.h > 1.55 && s.t < 0.85 ? 1 : 0, wantL = !clip && !guard && s && s.h <= 1.55 && s.t < 0.5 ? 1 : 0;
-        prepH += (wantH - prepH) * ease(11); prepD += ((wantH && s.t < 0.3 ? 1 : 0) - prepD) * ease(14); prepB += ((wantH && !air && s.right < -0.38 ? 1 : 0) - prepB) * ease(13); prepL += (wantL - prepL) * ease(12); prepS += (guard - prepS) * ease(20);
+        prepH += (wantH - prepH) * ease(11); prepD += ((wantH && s.t < 0.3 ? 1 : 0) - prepD) * ease(14); prepB += ((wantH && !air && s.right < BACK ? 1 : 0) - prepB) * ease(13); prepL += (wantL - prepL) * ease(12); prepS += (guard - prepS) * ease(20);
 
         // 1. What the body does when it is not swinging
         let P = info.serving ? { ...POSES.serve } : info.mood ? { ...POSES[info.mood > 0 ? 'win' : 'lose'] } : { ...B };
@@ -189,7 +190,7 @@
           // is defended with the backhand grip and a hanging racket, up to chest height
           if (u < 1 && !side && !fore && !bh && info.hit && clip !== 'serve') {
             const right = (info.hit.z - info.z) * d, low = clip === 'lift' || clip === 'net';
-            if (!smashed && (clip === 'over' || (clip === 'smash' && !air)) && right < -0.35) { bh = true; clip = 'bhover'; }
+            if (!smashed && (clip === 'over' || (clip === 'smash' && !air)) && right < BACK) { bh = true; clip = 'bhover'; }
             else if (smashed) { if ((low || clip === 'over') && info.hit.y - info.y < 1.6 && right > 0.05) { side = true; clip = clip === 'net' ? 'sidenet' : 'sidelift'; } }
             else if (low && right > 0.3) { fore = true; clip = 'fore' + clip; }
           }

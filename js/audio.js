@@ -122,8 +122,15 @@
         hiss(b, t + 0.03, 'bandpass', 1500, 0.7, 0.085, 0.34, 0.05, 700); hiss(b, t + 0.05, 'bandpass', 3600, 0.9, 0.03, 0.22, 0.05, 2200);
       },
       net(x) { const t = ac.currentTime, b = bus(x, 0.5); for (let i = 0; i < 5; i++) hiss(b, t + i * r(0.014, 0.03), 'bandpass', r(700, 1900), 1, 0.42 / (1 + i * 0.5), 0.05); tone(b, t, 170, 0.18, 0.09, 110); },
-      land(x, hard) { // hard: a smash hitting the floor, which also rolls away
-        if (hard ? play('land_smash', x, 0.6, 2.5, r(0.97, 1.02), 0.8, 0.28) : play(pick('land', 2), x, 0.22, 0.4, r(0.95, 1.05))) return;
+      // The shuttle touching down again as it tumbles: the small knocks from the end of the smash landing
+      // recording, each played when the shuttle on screen meets the floor
+      tap(x, speed) {
+        const q = rec.land_smash, t = ac.currentTime, level = 0.025 + 0.1 * Math.min(1, speed / 4); if (!q) return tone(bus(x, 0.4), t, 700, level, 0.02, 480);
+        const at = speed > 1.8 ? 1.383 : [2.168, 2.398, 2.568, 2.703, 2.808][Math.random() * 5 | 0], d = q.buf.getChannelData(0), a = at * q.buf.sampleRate | 0; let peak = 0; for (let i = a; i < a + q.buf.sampleRate * 0.05 && i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
+        const n = ac.createBufferSource(), g = ac.createGain(), v = level / (peak || 1); n.buffer = q.buf; n.playbackRate.value = r(0.96, 1.05); g.gain.setValueAtTime(v, t); g.gain.setValueAtTime(v, t + 0.05); g.gain.exponentialRampToValueAtTime(v * 0.001, t + 0.16); n.connect(g); g.connect(bus(x, 0.25)); n.start(t, at); n.stop(t + 0.18);
+      },
+      land(x, hard) { // hard: a smash hitting the floor, whose later bounces are played by tap()
+        if (hard ? play('land_smash', x, 0.6, 0.6, r(0.97, 1.02)) : play(pick('land', 2), x, 0.22, 0.4, r(0.95, 1.05))) return;
         const t = ac.currentTime, b = bus(x, 0.8);
         [[0, 1], [0.11, 0.4], [0.18, 0.18]].forEach(([d, v]) => { tone(b, t + d, 880, 0.34 * v, 0.022, 640); tone(b, t + d, 310, 0.3 * v, 0.035, 220); hiss(b, t + d, 'highpass', 3000, 0.5, 0.09 * v, 0.03); });
       },
