@@ -47,6 +47,7 @@
         return s.timer > serveAt && !(p.prev & 24) ? Sim.pack(IN.HIT, ...look) : Sim.pack(0, ...look);
       }
       wasServe = false;
+      if (s.phase === PHASE.POINT && s.show && s.timer > Sim.SHOW.wait + 10 && !p.skip) return Sim.pack(p.prev & IN.HIT ? 0 : IN.HIT, ...look); // never keeps anyone waiting for a replay
       if (s.phase !== PHASE.RALLY) { // receiving: step up behind the service line, ready for a short serve
         plan = null; seen = -1; const up = s.phase === PHASE.SERVE && s.timer > 12 && Math.abs(p.x) > 3.55; return Sim.pack(up ? IN.FORWARD : 0, 0.85, 0.5);
       }

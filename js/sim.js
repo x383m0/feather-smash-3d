@@ -35,7 +35,7 @@
   const pack = (buttons, depth = 0.85, across = 0.5) => buttons | q7(depth) << 8 | q7(across) << 15;
 
   const newPlayer = side => ({
-    side, x: side * 3, y: 0, z: 0, vx: 0, vy: 0, vz: 0, swing: 0, kind: 0, buf: 0, want: 0, spare: false, hit: false, low: false, prev: 0, run: 0, dive: 0, dx: 0, dz: 0, ax: 0.85, az: 0.5,
+    side, x: side * 3, y: 0, z: 0, vx: 0, vy: 0, vz: 0, swing: 0, kind: 0, buf: 0, want: 0, spare: false, hit: false, low: false, prev: 0, run: 0, skip: false, dive: 0, dx: 0, dz: 0, ax: 0.85, az: 0.5,
   });
 
   function create(opts = {}) {
@@ -43,6 +43,7 @@
       tick: 0, seed: (opts.seed ?? 1) | 0, target: opts.target ?? 11,
       phase: PHASE.SERVE, timer: 0, server: 0, winner: -1, score: [0, 0],
       rally: 0, bestRally: 0, lastHit: -1, reason: '',
+      show: false, fine: 0, saves: 0, since: 9, // show: this point gets a replay. fine: how good the last smash was. saves: dive saves this rally. since: points since the last replay
       p: [newPlayer(-1), newPlayer(1)],
       b: { x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, k: 1, dead: false },
       events: [],
@@ -55,7 +56,7 @@
   const serveZ = s => -s.p[s.server].side * (s.score[s.server] % 2 ? -1 : 1);
 
   function startServe(s) {
-    s.phase = PHASE.SERVE; s.timer = 0; s.rally = 0; s.lastHit = -1; s.reason = '';
+    s.phase = PHASE.SERVE; s.timer = 0; s.rally = 0; s.lastHit = -1; s.reason = ''; s.show = false; s.fine = s.saves = 0;
     s.p.forEach((p, i) => {
       Object.assign(p, newPlayer(p.side), { prev: p.prev });
       p.x = p.side * (i === s.server ? 2.9 : 4.3); p.z = serveZ(s) * (i === s.server ? 0.8 : -1.25); // receiver stands diagonally opposite
@@ -168,6 +169,7 @@
     const tm = stroke === 'smash' ? smashTiming(p, b) : { q: 1, miss: '' };
     const v = shot(p, b, stroke, p.ax, p.az, serve && -serveZ(s), (rand(s) - 0.5) * w, (rand(s) - 0.5) * w * 0.6, sweet, tm.q);
     b.vx = v.vx; b.vy = v.vy; b.vz = v.vz; b.k = paceOf(v);
+    s.fine = v.shot === 'smash' ? tm.q * (v.air ? 1 : 0.85) : 0; if (p.dive) s.saves++;
     s.lastHit = i; s.rally++; s.bestRally = Math.max(s.bestRally, s.rally);
     s.events.push({ type: 'hit', i, shot: v.shot, air: !!v.air, dive: p.dive > 0, timing: tm.q, miss: tm.miss, x: b.x, y: b.y, z: b.z, sweet, speed: Math.hypot(b.vx, b.vy, b.vz) * C.PACE * b.k });
   }
@@ -248,7 +250,7 @@
       }
       s.events.push({ type: 'swing', i });
     }
-    p.prev = input & 255;
+    wantSkip(s, p, pressed); p.prev = input & 255;
   }
 
   function tryHit(s, i) {
@@ -263,11 +265,16 @@
     if (gap(p, p.x, p.y, p.z, b) <= 0) { p.hit = true; strike(s, i, false); }
   }
 
+  // A replay may be skipped, once both sides want to
+  const POINT_TIME = 100, SHOW = { wait: 55, len: 310 }, wantSkip = (s, p, pressed) => { if (s.phase === PHASE.POINT && s.show && s.timer > SHOW.wait + 10 && pressed & (BUTTONS | IN.JUMP)) p.skip = true; };
+
   function endRally(s, winner, reason) {
     s.phase = PHASE.POINT; s.timer = 0; s.reason = reason; s.score[winner]++; s.server = winner;
     s.events.push({ type: 'point', winner, reason, x: s.b.x, z: s.b.z });
     const [a, b] = s.score, top = Math.max(a, b), cap = s.target + 9;
     if ((top >= s.target && Math.abs(a - b) >= 2) || top >= cap) s.winner = winner;
+    // Worth seeing again: a clean smash or a dive in a real rally, a very long rally, or the last point. Not too often
+    s.since++; s.show = s.winner >= 0 || (reason === 'In' && s.since > 3 && (s.rally >= 14 || (s.fine > 0.9 && s.rally >= 5) || (s.saves && s.rally >= 7))); if (s.show) s.since = 0;
   }
 
   const EDGE = C.LINE / 2 + C.MARK; // in as long as the landing dot touches the line, so the call always agrees with what is on screen
@@ -302,12 +309,12 @@
     for (let i = 0; i < 2; i++) movePlayer(s, i, inputs[i] | 0);
     moveShuttle(s);
     const f = s.tick & 1; tryHit(s, f); tryHit(s, 1 - f); // alternate who is checked first
-    if (s.phase === PHASE.POINT && s.timer > 100) {
+    if (s.phase === PHASE.POINT && s.timer > (s.show && !(s.p[0].skip && s.p[1].skip) ? SHOW.wait + SHOW.len : POINT_TIME)) {
       if (s.winner >= 0) { s.phase = PHASE.OVER; s.timer = 0; s.events.push({ type: 'over', winner: s.winner }); }
       else startServe(s);
     }
     return s;
   }
 
-  root.Sim = { paceOf, DT, IN, CHEST, C, PHASE, create, step, fly, trace, pack, shot, predict, isOut, serveZ };
+  root.Sim = { SHOW, paceOf, DT, IN, CHEST, C, PHASE, create, step, fly, trace, pack, shot, predict, isOut, serveZ };
 })(typeof module !== 'undefined' ? module.exports : window);

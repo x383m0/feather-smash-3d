@@ -15,6 +15,7 @@ To run it locally, open `index.html`; there is nothing to install or build.
 | `js/net.js` | Online matches |
 | `js/direct.js` | Links two browsers directly when the game is on an ordinary website |
 | `js/peerjs.min.js` | PeerJS 1.5.5, loaded only for direct links (MIT licence, `js/peerjs.LICENSE.txt`) |
+| `js/replay.js` | Slow-motion replays of the best points |
 | `js/main.js` | Mouse, keyboard, touch, menus, game loop |
 | `js/three.min.js` | three.js r158, the 3D library (MIT licence, see its header) |
 

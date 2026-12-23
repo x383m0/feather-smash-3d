@@ -305,7 +305,7 @@ if (speed > 0.45 && T.wait <= 0) { T.wait = 0.07; if (T.age > 0.05) ui.tap(p.z, 
     }
     const toScreen = (i, x, y, z) => { const v = V(x, y, z).project(cams[i]), w = W / views.length; return [(v.x + 1) / 2 * w + (views.length > 1 ? i * w : 0), (1 - v.y) / 2 * H]; };
 
-    const note = (i, x, y, z, text, sub, good) => { if (!heroOn) flashNews(text + (sub ? '  ' + sub.toUpperCase() : ''), good || !sub ? INKS[i] : '#5b657c', good || !sub ? '#10131d' : '#ffffff', sub ? 2.4 : 1.4); };
+    const note = (i, x, y, z, text, sub, good) => { if (!heroOn && !live) flashNews(text + (sub ? '  ' + sub.toUpperCase() : ''), good || !sub ? INKS[i] : '#5b657c', good || !sub ? '#10131d' : '#ffffff', sub ? 2.4 : 1.4); };
 
     function onEvent(e, s) {
       s.p.forEach((p, i) => { if (!['thud', 'swing', 'dive'].includes(e.type) || e.i === i) actors[i].event(e, p, e.i === i, s.phase === PHASE.SERVE && s.server === i); });
@@ -348,6 +348,12 @@ if (speed > 0.45 && T.wait <= 0) { T.wait = 0.07; if (T.age > 0.05) ui.tap(p.z, 
       for (const f of flashes) { f.t += dt; const e = f.t / f.life; f.s.visible = f.g.visible = e < 1; if (e < 1) { f.s.scale.setScalar(f.size * (0.2 + Math.sqrt(e) * 0.9)); f.s.material.opacity = (1 - e) * 0.9; f.g.scale.setScalar(f.size * 0.8); f.g.material.opacity = Math.max(0, 1 - e * 2.2); } }
     }
 
+    // A replay runs the same drawing on old states, so what the live match remembers is set aside meanwhile
+    const freeCam = new THREE.PerspectiveCamera(40, 1, 0.1, 90); let live = null;
+    function replay(on) {
+      if (on && !live) { live = { actors, tumble, lastBird: lastBird.clone(), markAt: mark.position.clone(), marked: mark.visible }; actors = [Athlete.animator(), Athlete.animator()]; swings = [[], []]; tumble = null; trail = []; mark.visible = false; bits.length = 0; for (const f of flashes) f.t = 9; shake = punch = hot = 0; news = 0; boards('REPLAY', '#f4f6fb', '#10131d'); news = 99; }
+      else if (!on && live) { ({ actors, tumble } = live); swings = [[], []]; trail = []; bits.length = 0; lastBird.copy(live.lastBird); mark.position.copy(live.markAt); mark.visible = live.marked; live = null; shake = punch = hot = 0; news = 0; idle(); }
+    }
     function draw(s, prev, k, dt, t, opt = {}) {
       heroOn = false; shownState = s; tvs.visible = true; drawTV(s); const q = prev || s, L = (a, b) => a + (b - a) * k, b = s.b, jump = Math.hypot(b.x - q.b.x, b.z - q.b.z) > 1.4, P = n => jump ? b[n] : L(q.b[n], b[n]), bx = P('x'), by = P('y'), bz = P('z');
       const far = i => Math.hypot(s.p[i].x - q.p[i].x, s.p[i].z - q.p[i].z) > 0.8, pos = s.p.map((p, i) => far(i) ? { x: p.x, y: p.y, z: p.z } : { x: L(q.p[i].x, p.x), y: L(q.p[i].y, p.y), z: L(q.p[i].z, p.z) });
@@ -374,11 +380,17 @@ if (speed > 0.45 && T.wait <= 0) { T.wait = 0.07; if (T.age > 0.05) ui.tap(p.z, 
       // Landing spot for whoever has to play it
       const i = 1 - s.lastHit; land.visible = landIn.visible = false; if (s.phase === PHASE.RALLY && s.lastHit >= 0 && opt.human && opt.human[i]) { const e = Sim.trace(b); if (e.x * s.p[i].side > 0) { const ink = Sim.isOut(e) ? '#ff4d3d' : '#ffffff'; land.visible = landIn.visible = true; seat(land, e.x, e.z, 0.35 + Math.min(1.6, e.t / 60 * 1.1), 0.028); seat(landIn, e.x, e.z, 0.2, 0.029); land.material.color.set(ink); landIn.material.color.set(ink); } }
 
+      const trailFor = cam => { const R = []; trail.forEach((p, n) => { const a = trail[Math.max(0, n - 1)], c = trail[Math.min(trail.length - 1, n + 1)], d = V(c[0] - a[0], c[1] - a[1], c[2] - a[2]), e = V(p[0], p[1], p[2]).sub(cam.position), o = d.cross(e).normalize().multiplyScalar(n / trail.length * (hot ? 0.1 : 0.055)); R.push({ a: [p[0] + o.x, p[1] + o.y, p[2] + o.z], b: [p[0] - o.x, p[1] - o.y, p[2] - o.z], o: n / trail.length * (hot ? 0.95 : 0.6) }); }); drawTrail(R, hot ? '#ffc23c' : '#ffffff'); };
+      if (opt.cam) { // replay: one free camera over the whole picture, without the markers used for playing
+        const c = freeCam, q = opt.cam; c.aspect = W / H; c.fov = c.aspect < 1 ? Math.min(75, q.fov * 1.45) : q.fov; c.position.set(...q.eye); c.lookAt(...q.look); c.updateProjectionMatrix(); c.updateMatrixWorld();
+        for (const o of [...rings, ...arrows, pole, land, landIn, goal, goalIn, path, ...TV]) o.visible = false; for (const e of [-1, 1]) ends[e].visible = e * q.eye[0] < 6; ui.cursor(null); trailFor(c);
+        gl.setScissorTest(false); gl.setViewport(0, 0, W, H); gl.render(scene, c); return;
+      }
       gl.setScissorTest(views.length > 1); const w = W / views.length;
       views.forEach((i, j) => {
         place(i, s, pos, dt); const cam = cams[i]; for (const e of [-1, 1]) ends[e].visible = e !== s.p[i].side; TV.forEach((g, k) => g.visible = k === i); cam.updateMatrixWorld();
         const mine = i === (opt.me || 0); if (mine && opt.mouse) aimAt(s, i, opt.mouse); else { path.visible = goal.visible = goalIn.visible = false; if (mine) ui.cursor(null); }
-        const R = []; trail.forEach((p, n) => { const a = trail[Math.max(0, n - 1)], c = trail[Math.min(trail.length - 1, n + 1)], d = V(c[0] - a[0], c[1] - a[1], c[2] - a[2]), e = V(p[0], p[1], p[2]).sub(cam.position), o = d.cross(e).normalize().multiplyScalar(n / trail.length * (hot ? 0.1 : 0.055)); R.push({ a: [p[0] + o.x, p[1] + o.y, p[2] + o.z], b: [p[0] - o.x, p[1] - o.y, p[2] - o.z], o: n / trail.length * (hot ? 0.95 : 0.6) }); }); drawTrail(R, hot ? '#ffc23c' : '#ffffff');
+        trailFor(cam);
         if (views.length > 1) { gl.setViewport(j * w, 0, w, H); gl.setScissor(j * w, 0, w, H); } else gl.setViewport(0, 0, W, H); gl.render(scene, cam);
       });
     }
@@ -411,11 +423,11 @@ if (speed > 0.45 && T.wait <= 0) { T.wait = 0.07; if (T.age > 0.05) ui.tap(p.z, 
     const tidy = () => { bake(ends[-1], []); bake(ends[1], []); bake(court, [ends[-1], ends[1], posts]); };
     const rebuild = () => { build(); tidy(); warm(); };
     addEventListener('resize', resize); build(); tidy(); resize(); warm(); if (document.fonts) document.fonts.load('46px Anton').then(rebuild).catch(() => {});
-    return { say(text, sub, ms, i) { call = { text, sub, time: ms / 1000 }; if (i >= 0) flashNews(text.toUpperCase(), INKS[i], '#10131d', 1.6); }, hype, draw, hero, onEvent, aimFrom, resize, toScreen, cams, setArena(a) { const next = ARENAS[a] ? a : 'blue'; if (next === arena) return; arena = next; rebuild(); }, setCast(a) { cast = a; }, lockQuality(n = 0) { locked = true; detail(n); }, get level() { return level; }, blockers(i) { // solid things between camera i and a grid of points on the court
+    return { say(text, sub, ms, i) { call = { text, sub, time: ms / 1000 }; if (i >= 0) flashNews(text.toUpperCase(), INKS[i], '#10131d', 1.6); }, hype, draw, replay, get shuttle() { return bird.position.toArray(); }, hero, onEvent, aimFrom, resize, toScreen, cams, setArena(a) { const next = ARENAS[a] ? a : 'blue'; if (next === arena) return; arena = next; rebuild(); }, setCast(a) { cast = a; }, lockQuality(n = 0) { locked = true; detail(n); }, get level() { return level; }, blockers(i) { // solid things between camera i and a grid of points on the court
       for (const e of [-1, 1]) ends[e].visible = e !== (i ? 1 : -1); const out = new Set(), c = cams[i], q = new THREE.Raycaster(); q.camera = c; const shown = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
       for (let x = -1; x <= 1; x += 0.25) for (let z = -1; z <= 1; z += 0.25) { const p = V(x * C.HALF, 0.03, z * C.OUTER), d = p.clone().sub(c.position), l = d.length(); q.set(c.position, d.normalize()); q.near = c.near; q.far = l - 0.02; for (const h of q.intersectObject(court, true)) if (shown(h.object) && !posts.children.includes(h.object)) out.add(h.object.type + ' at ' + h.point.toArray().map(n => n.toFixed(1))); } return [...out]; },
     get tumbling() { return tumble && { at: bird.position.toArray(), dir: lastBird.toArray(), age: tumble.age, P: tumble.P.map(p => p.toArray()), V: tumble.V.map(p => p.length()) }; }, get mem() { return { ...gl.info.memory, programs: gl.info.programs.length }; },
-    get info() { return gl.info.render; }, setPitch(a) { pitch = clamp(+a || 60, 25, 80); refit(); }, setViews(v) { views = v; resize(); }, reset() { tumble = null; mark.visible = false; actors = [Athlete.animator(), Athlete.animator()]; swings = [[], []]; trail.length = bits.length = 0; cheer = hot = punch = shake = 0; call = null; if (news) { news = 0; idle(); } } };
+    get info() { return gl.info.render; }, setPitch(a) { pitch = clamp(+a || 60, 25, 80); refit(); }, setViews(v) { views = v; resize(); }, reset() { live = null; tumble = null; mark.visible = false; actors = [Athlete.animator(), Athlete.animator()]; swings = [[], []]; trail.length = bits.length = 0; cheer = hot = punch = shake = 0; call = null; if (news) { news = 0; idle(); } } };
   }
   root.View = { create, INKS };
 })(window);

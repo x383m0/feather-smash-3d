@@ -21,6 +21,7 @@
     two: { ArrowLeft: 1, ArrowRight: 2, ArrowUp: 32, ArrowDown: 64, KeyI: 4, KeyK: 8, KeyL: 256, KeyJ: 16, KeyU: 128 },
     solo: { KeyA: 1, ArrowLeft: 1, KeyD: 2, ArrowRight: 2, KeyW: 32, ArrowUp: 32, KeyS: 64, ArrowDown: 64, Space: 4, KeyQ: 128 },
   };
+  let replayDone = false;
   const fingers = new Map(), tapped = new Set(); // keeps a tap shorter than one tick from being lost
   const mouse = { x: 0, y: 0, held: 0, presses: [], last: 0, seen: false };
   /* A person: keys to move, mouse to hit and aim. Touch buttons and player 2's
@@ -29,6 +30,7 @@
   // Each click is its own press, even if the button was let go and pushed again within one tick
   const clicks = () => { const b = mouse.presses[0]; let m = mouse.held; if (b) { if (mouse.last & b) m = 0; else { mouse.presses.shift(); m = b; } } return mouse.last = m; };
   const person = (i, map, useMouse, useTouch) => s => {
+    if (s.phase === 'point' && s.show && replayDone && !s.p[i].skip) return Sim.pack(s.tick & 1 ? IN.HIT : 0, s.p[i].ax, s.p[i].az); // seen enough: on to the next serve
     let m = useTouch ? touch.mask | touch.tap : 0; for (const k in map) if (down.has(k) || tapped.has(k)) m |= map[k];
     const move = m & 231, hit = useMouse ? clicks() : 0;
     if (useMouse && !(m & 280)) { const [d, a] = view.aimFrom(s.p[i], mouse.x, mouse.y); return Sim.pack(move | hit, d, a); }
@@ -41,7 +43,7 @@
   function start(o, state) {
     const demo = o.mode === 'demo', s = state || Sim.create({ seed: Math.random() * 1e9 | 0, target: +o.points || 11 });
     const sources = demo ? [] : o.mode === 'duo' ? [person(0, KEYS.one, true), person(1, KEYS.two)] : o.mode === 'online' ? (o.me ? [null, person(1, KEYS.solo, !coarse, true)] : [person(0, KEYS.solo, !coarse, true), () => net.take()]) : [person(0, KEYS.solo, !coarse, true), AI.create(1, o.level)];
-    hype(0); game = { me: o.me || 0, off: null, s, prev: null, sources, demo, mode: o.mode, paused: false, acc: 0, o: { ...o } };
+    REC.clear(); seenAt = -1; replayDone = false; hype(0); game = { me: o.me || 0, off: null, s, prev: null, sources, demo, mode: o.mode, paused: false, acc: 0, o: { ...o } };
     view.setViews(o.mode === 'duo' ? [0, 1] : [o.me || 0]); document.body.classList.toggle('two', o.mode === 'duo'); view.reset(); view.setCast([o.p1, o.p2]); release(); banner('');
     if (!demo) banner(game.mode === 'duo' ? 'Player ' + (s.server + 1) + ' serves' : s.server === game.me ? 'Your serve' : '', 1300);
     return game;
@@ -59,9 +61,12 @@
     }
     if (g.off) g.off.forEach(d => { d[0] *= 0.82; d[1] *= 0.82; d[2] *= 0.82; }); g.prev = snapshot(g.s); return [...events, ...net.ahead(g.s, g.sources[1](g.s))];
   }
+  const REC = Replay.create(view, e => cue(e, game.s, true)); let seenAt = -1; // seenAt: the point whose replay has been shown or skipped
+  const pointId = s => s.score[0] * 100 + s.score[1];
   function tick() {
-    const g = game; let events; if (g.mode === 'online' && g.me) events = tickGuest(g); else { const s = g.s, I = g.sources.map(f => f(s)); g.prev = snapshot(s); Sim.step(s, I); events = s.events; if (g.mode === 'online') net.push(s, I[0]); }
-    const s = g.s; tapped.clear(); touch.tap = 0;
+    const g = game; let events; if (g.mode === 'online' && g.me) events = tickGuest(g); else { const s = g.s, I = g.sources.map(f => f(s)); if (g.mode === 'duo' && s.phase === 'point') I[0] = I[1] = I[0] | I[1]; // either player may skip a replay
+      g.prev = snapshot(s); Sim.step(s, I); events = s.events; if (g.mode === 'online') net.push(s, I[0]); }
+    const s = g.s; tapped.clear(); touch.tap = 0; if (!g.demo) { REC.record(shown(g)(s), events); if (s.phase !== 'point') replayDone = false; if (REC.on && (s.phase !== 'point' || s.p[g.me].skip)) REC.stop(); else if (s.phase === 'point' && s.show && s.timer >= Sim.SHOW.wait && seenAt !== pointId(s)) { seenAt = pointId(s); if (!s.p[g.me].skip) REC.start(); } }
     for (const e of events) { view.onEvent(e, s); if (!g.demo) cue(e, s); }
     if (!g.demo) s.p.forEach((p, i) => { // shoes
       const v = Math.hypot(p.vx, p.vz), a = v > 2.2 ? Math.atan2(p.vz, p.vx) : null;
@@ -76,8 +81,8 @@
     const h = heat; hype(0); quiet = pace = 0; if (s.winner >= 0) return snd.crowd('match'); const top = Math.max(...s.score), edge = top >= s.target - 1 && s.score[0] !== s.score[1], mine = game.mode === 'duo' || e.winner === game.me;
     if (h >= 3) snd.crowd('wild', 0, Math.min(1.1, 0.8 + (h - 3) * 0.1)); else if (h === 2 && e.reason === 'In') snd.crowd('winner', 0, 1.15); else snd.crowd(!mine || e.reason !== 'In' ? (mine ? 'point' : 'lost') : (lastHit && lastHit.shot === 'smash') || s.rally >= 9 ? 'winner' : 'point'); if (edge) snd.crowd('gamepoint', 1.7); else if (Math.random() < 0.2) snd.crowd('chant', 1.7);
   }
-  function cue(e, s) {
-    if (e.type === 'hit') { lastHit = e; pace++; if (s.rally <= 1) { hype(0); quiet = pace = 0; } if (e.dive) { quiet = 0; hype(heat + 1); if (heat < 5) snd.crowd('save', 0, 0.45 + Math.min(heat - 1, 3) * 0.2); } else if (++quiet >= 4 && heat) { quiet = 0; hype(heat - 1); } if (e.shot === 'smash' && heat >= 3) snd.dip(); if (e.shot === 'serve') snd.settle(); }
+  function cue(e, s, again) { // again: heard in a replay
+    if (!again && e.type === 'hit') { lastHit = e; pace++; if (s.rally <= 1) { hype(0); quiet = pace = 0; } if (e.dive) { quiet = 0; hype(heat + 1); if (heat < 5) snd.crowd('save', 0, 0.45 + Math.min(heat - 1, 3) * 0.2); } else if (++quiet >= 4 && heat) { quiet = 0; hype(heat - 1); } if (e.shot === 'smash' && heat >= 3) snd.dip(); if (e.shot === 'serve') snd.settle(); }
     if (e.type === 'swing') snd.swish(s.p[e.i].z * 2, s.p[e.i].kind === IN.SMASH);
     if (e.type === 'hit') snd.hit(e.z * 2, { smash: (e.air ? 1 : 0.88) * (0.45 + 0.55 * e.timing), drive: 0.8, clear: 0.78, lift: 0.66, serve: 0.5, drop: 0.28, net: 0.14 }[e.shot], e.sweet, e.shot === 'serve' ? (e.speed > 14.5 ? 'serve_high' : 'serve_short') : e.shot === 'smash' && e.air ? 'smash_jump' : e.shot);
     if (e.type === 'dive') { snd.swish(e.z * 2, true); snd.squeak(e.z * 2); }
@@ -186,9 +191,10 @@
   function frame(now) {
     requestAnimationFrame(frame); const dt = Math.min(0.1, (now - last) / 1000); last = now; const g = game; if (!g) return;
     if (!g.demo) snd.bed(g.paused ? 0 : heat, pace); else snd.bed(0, 0);
-    if (g.demo) { view.hero(opt.p1, now / 1000, dt); document.body.classList.remove('aiming'); return; }
+    if (g.demo) { $('skip').hidden = true; view.hero(opt.p1, now / 1000, dt); document.body.classList.remove('aiming'); return; }
     if (g.mode === 'online') { const w = net && (net.stalled() || net.behind()) && g.s.phase !== 'over'; if (w !== g.wait) { g.wait = w; banner(w ? 'Waiting for your opponent' : ''); } g.paused = !!w; if (!net) return; if (w && g.me) { const f = net.correct(); if (f) { g.s = f.s; g.off = null; } } }
     if (!g.paused) { g.acc += dt; while (g.acc >= Sim.DT) { g.acc -= Sim.DT; tick(); if (g !== game) return; } }
+    $('skip').hidden = !REC.on; if (REC.on) { document.body.classList.remove('aiming'); if (!REC.frame(g.paused ? 0 : dt, now / 1000)) replayDone = true; return; }
     const see = shown(g); view.draw(see(g.s), g.prev && see(g.prev), g.acc / Sim.DT, g.paused ? 0 : dt, now / 1000, { mouse: live() && mouse.seen && !coarse ? mouse : null, me: g.me, human: g.mode === 'duo' ? [true, true] : [g.me === 0, g.me === 1] });
     document.body.classList.toggle('aiming', !!live() && mouse.seen && !coarse);
   }
