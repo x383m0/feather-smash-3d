@@ -15,7 +15,7 @@
   const IN = { LEFT: 1, RIGHT: 2, JUMP: 4, HIT: 8, SMASH: 16, FORWARD: 32, BACK: 64, DIVE: 128 }, BUTTONS = 24, CHEST = 1.25, WAIST = 0.98;
   const C = {
     HALF: 7.6, WIDE: 2.95, OUTER: 3.45, LONG: 6.75, NET: 1.2, SERVICE: 2.25, ENDWALL: 8.7, SIDEWALL: 4.4, // singles lines, doubles side line, long service line
-    G: 9.8, DRAG: 0.12, PACE: 1.15, FAST: 1.28, SLOW: 0.72, // PACE: shuttle flight speed; arcs keep their shape. FAST: extra for clears and lifts. SLOW: drops from the back line
+    G: 9.8, DRAG: 0.12, PACE: 1.15, FAST: 1.28, DRIVE: 95 / 3.6, // PACE: shuttle flight speed; arcs keep their shape. FAST: extra for clears and lifts. DRIVE: top speed of a drive, m/s
     RUN: 7.9, ACCEL: 66, AIR_ACCEL: 14, JUMP: 4.9, AIR_RUN: 2.6, // AIR_RUN: top sideways speed while jumping
     PGRAV: 13.5,
     DIVE: 58, DIVE_SPEED: 10.5, // a dive lasts this many ticks, getting up included
@@ -121,6 +121,9 @@
     return aim(y, R, rn, 0.32, 0.1); // too slow or too low to go down: it loops over
   }
 
+  // How fast a shot flies its path. Drives are slowed rather than lifted, so they stay flat
+  const paceOf = v => v.shot === 'clear' || v.shot === 'lift' ? C.FAST : v.shot === 'drive' ? Math.min(0.85, C.DRIVE / (Math.hypot(v.vx, v.vy, v.vz) * C.PACE)) : 1;
+
   const isLow = (p, h) => h < (p.kind === IN.SMASH ? WAIST : CHEST); // h: shuttle height above the feet
   const strokeFor = (p, by) => isLow(p, by - p.y) ? (p.kind === IN.SMASH ? 'lift' : 'under') : p.kind === IN.SMASH ? 'smash' : 'over';
 
@@ -143,7 +146,7 @@
       const t = 4.7 + clamp((Math.max(d, kind === 'lift' ? 5 : 0) - 2.7) / 3.8, 0, 1) * 1.85; return go('lift', t, arc(0.5 + (t - 4.7) * 0.18, 0.15));
     }
     if (d < 2.7) return go('drop', clamp(d, 1.35, 2.7), arc(-0.3, 0.06, 80 / 3.6 / C.PACE * clamp(Math.abs(b.x) / 6.5, 0.6, 1))); // never over 80 km/h, less from closer in
-    if (d < 4.5) return go('drive', d, arc(-0.2, 0.06));
+    if (d < 4.5) return go('drive', d, arc(-0.2, 0.06, 200 / 3.6 / C.PACE));
     { const t = 5.4 + clamp((d - 4.5) / 2, 0, 1) * 1.15; return go('clear', t, arc(0.24 + (t - 5.4) * 0.14, 0.3)); }
   }
 
@@ -160,7 +163,7 @@
     const w = serve ? 0.15 : 0.15 + (1 - sweet) * 1.3 + clamp((Math.hypot(b.vx, b.vy, b.vz) - 11) * 0.05, 0, 0.7);
     const tm = stroke === 'smash' ? smashTiming(p, b) : { q: 1, miss: '' };
     const v = shot(p, b, stroke, p.ax, p.az, serve && -serveZ(s), (rand(s) - 0.5) * w, (rand(s) - 0.5) * w * 0.6, sweet, tm.q);
-    b.vx = v.vx; b.vy = v.vy; b.vz = v.vz; b.k = v.shot === 'clear' || v.shot === 'lift' ? C.FAST : v.shot === 'drop' ? 1 - (1 - C.SLOW) * clamp((Math.abs(b.x) - 3) / 3.5, 0, 1) : 1; // drops from close in keep their pace
+    b.vx = v.vx; b.vy = v.vy; b.vz = v.vz; b.k = paceOf(v);
     s.lastHit = i; s.rally++; s.bestRally = Math.max(s.bestRally, s.rally);
     s.events.push({ type: 'hit', i, shot: v.shot, air: !!v.air, dive: p.dive > 0, timing: tm.q, miss: tm.miss, x: b.x, y: b.y, z: b.z, sweet, speed: Math.hypot(b.vx, b.vy, b.vz) * C.PACE * b.k });
   }
@@ -300,5 +303,5 @@
     return s;
   }
 
-  root.Sim = { DT, IN, CHEST, C, PHASE, create, step, fly, trace, pack, shot, predict, isOut, serveZ };
+  root.Sim = { paceOf, DT, IN, CHEST, C, PHASE, create, step, fly, trace, pack, shot, predict, isOut, serveZ };
 })(typeof module !== 'undefined' ? module.exports : window);
