@@ -3,10 +3,12 @@
 (function (root) {
   const { Sim } = typeof require !== 'undefined' && typeof module !== 'undefined' ? require('./sim.js') : root;
   const { IN, C, PHASE, DT } = Sim;
+  // miss: chance of a mistake. whiff: mistakes are swings that come too late; otherwise it is a weak, short reply.
+  // sharp: how early it swings at a fast shuttle, and how often it takes one lower down when it has no time
   const LEVELS = {
-    easy: { react: 27, err: 0.7, smash: 0.06, miss: 0.18, soft: 0.2, lazy: 0.7, angle: 0.2, dive: 0.25 },
-    medium: { react: 19, err: 0.52, smash: 0.32, miss: 0.09, soft: 0.28, lazy: 0.86, angle: 0.45, dive: 0.5 },
-    hard: { react: 9, err: 0.24, smash: 0.75, miss: 0.03, soft: 0.38, lazy: 1, angle: 0.85, dive: 0.8 },
+    easy: { react: 27, err: 0.7, smash: 0.06, miss: 0.21, whiff: true, sharp: 0, soft: 0.2, lazy: 0.7, angle: 0.2, dive: 0.25 },
+    medium: { react: 19, err: 0.52, smash: 0.32, miss: 0.11, whiff: true, sharp: 0.2, soft: 0.28, lazy: 0.86, angle: 0.45, dive: 0.5 },
+    hard: { react: 9, err: 0.24, smash: 0.75, miss: 0.04, whiff: false, sharp: 1, soft: 0.38, lazy: 1, angle: 0.85, dive: 0.8 },
   };
 
   function create(i, level) {
@@ -26,14 +28,14 @@
       const at = smash && high ? high : mid || low || last; if (!at) return null;
       const jump = at === high, o = s.p[1 - i], deep = Math.abs(o.x) > 4.2, e = spread();
       // Aim away from the opponent, more precisely at higher levels
-      const gapSide = R() < L.angle ? -Math.sign(o.z || R() - 0.5) : Math.sign(R() - 0.5), z = gapSide * (0.9 + R() * 1.7);
+      const slip = R() < L.miss, weak = slip && !L.whiff, gapSide = R() < L.angle ? -Math.sign(o.z || R() - 0.5) : Math.sign(R() - 0.5), z = gapSide * (0.9 + R() * 1.7);
       return {
         ...at, jump, leave: last && (Math.abs(last.x) > C.HALF + 0.15 + Math.abs(e) * 0.4 || Math.abs(last.z) > C.WIDE + 0.15 + Math.abs(e) * 0.4),
         x: at.x - dir * 0.4 + e * 0.7, z: at.z - dir * 0.2 + spread() * 0.7,
-        off: Math.round(e * 5), miss: R() < L.miss, diver: R() < L.dive, cx: at.x, cz: at.z,
-        btn: jump || (at.y > 1.75 && smash && R() < 0.5) ? IN.SMASH : IN.HIT,
-        depth: R() < L.soft + (deep ? 0.2 : -0.12) ? 0.12 + R() * 0.25 : R() < 0.2 ? 0.55 + R() * 0.12 : 0.78 + R() * 0.17,
-        across: (z * dir / C.WIDE + 1) / 2,
+        off: Math.round(e * 5), late: slip && L.whiff, low: R() < L.sharp ? low : null, diver: R() < L.dive, cx: at.x, cz: at.z,
+        btn: weak ? IN.HIT : jump || (at.y > 1.75 && smash && R() < 0.5) ? IN.SMASH : IN.HIT,
+        depth: weak ? 0.68 + R() * 0.06 : R() < L.soft + (deep ? 0.2 : -0.12) ? 0.12 + R() * 0.25 : R() < 0.2 ? 0.55 + R() * 0.12 : 0.78 + R() * 0.17,
+        across: weak ? 0.4 + R() * 0.2 : (z * dir / C.WIDE + 1) / 2,
       };
     }
 
@@ -55,7 +57,9 @@
         if (!plan && wait > 0) { gx = p.x; gz = p.z; }
         if (plan && !plan.leave) {
           gx = plan.x; gz = plan.z;
-          const left = plan.t - s.tick + plan.off;
+          // No time to run to the chosen point, but the shuttle can still be taken lower down: go there instead of diving
+          { const l = plan.low, need = (x, z) => (Math.hypot(x - p.x, z - p.z) - 1.2) / C.RUN / DT; if (l && l.t > plan.t && !plan.jump && need(plan.cx, plan.cz) > plan.t - s.tick) { Object.assign(plan, { x: l.x - dir * 0.5, z: l.z - dir * 0.2, cx: l.x, cz: l.z, y: l.y, t: l.t, btn: IN.HIT, low: null }); gx = plan.x; gz = plan.z; } }
+          const left = plan.t - s.tick + plan.off, fast = Math.max(0, Math.min(5, (Math.hypot(s.b.vx, s.b.vy, s.b.vz) - 7) / 2)) * L.sharp;
           // Caught out of position: running will not get there in time, so throw the body at it
           const away = Math.hypot(plan.cx - p.x, plan.cz - p.z), can = Math.max(0, left) * DT;
           if (plan.diver && s.rally > 1 && !p.dive && p.y === 0 && left >= 4 && left <= 15 && away > 1.4 + C.RUN * can * 0.95 && away < 2.1 + C.DIVE_SPEED * can) {
@@ -63,7 +67,7 @@
             return Sim.pack(IN.DIVE | (f > m ? IN.FORWARD : f < -m ? IN.BACK : 0) | (r > m ? IN.RIGHT : r < -m ? IN.LEFT : 0), plan.depth, plan.across);
           }
           if (plan.jump && left <= 19 && left > 8 && Math.hypot(plan.x - p.x, plan.z - p.z) < 1 && p.y === 0 && !(p.prev & IN.JUMP)) out |= IN.JUMP;
-          if (!plan.miss && left <= (plan.btn === IN.SMASH ? 7 : 5) && !p.swing && !(p.prev & 24)) out |= plan.btn;
+          if ((plan.late ? s.b.x * p.side > 0 && s.b.y + s.b.vy * 0.09 < 0.25 : left <= (plan.btn === IN.SMASH ? 7 : 5 + fast)) && !p.swing && !(p.prev & 24)) out |= plan.btn;
         }
       }
       const f = (gx - p.x) * dir, r = (gz - p.z) * dir, m = Math.max(Math.abs(f), Math.abs(r)) * 0.4;
